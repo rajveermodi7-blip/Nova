@@ -1,0 +1,212 @@
+import streamlit as st
+import datetime
+import random
+
+st.set_page_config(page_title="Nova Jet Pro", page_icon="🚀", layout="wide")
+
+# ================= INIT =================
+DAILY_LIMIT = 20000
+
+def init():
+    if "user" not in st.session_state:
+        st.session_state.user = "Guest"
+
+    if "tokens" not in st.session_state:
+        st.session_state.tokens = {"used": 0, "date": str(datetime.date.today())}
+
+    if "xp" not in st.session_state:
+        st.session_state.xp = 0
+        st.session_state.level = 1
+
+    if "chat" not in st.session_state:
+        st.session_state.chat = []
+
+init()
+
+# ================= TOKEN =================
+def reset_tokens():
+    today = str(datetime.date.today())
+    if st.session_state.tokens["date"] != today:
+        st.session_state.tokens = {"used": 0, "date": today}
+
+def use_tokens(cost):
+    reset_tokens()
+    if cost <= 0:
+        return False
+    if st.session_state.tokens["used"] + cost > DAILY_LIMIT:
+        return False
+    st.session_state.tokens["used"] += cost
+    return True
+
+def tokens_left():
+    reset_tokens()
+    return DAILY_LIMIT - st.session_state.tokens["used"]
+
+# ================= XP =================
+def add_xp(amount):
+    if amount <= 0:
+        return
+    st.session_state.xp += amount
+    st.session_state.level = 1 + st.session_state.xp // 100
+
+# ================= SAFE AI =================
+def safe_ai_response(prompt):
+    if not isinstance(prompt, str) or not prompt.strip():
+        return "⚠️ Please enter a valid question."
+
+    if len(prompt) > 500:
+        return "⚠️ Message too long."
+
+    # Dummy safe AI
+    return f"🤖 AI: I understood '{prompt}'. Here's a helpful answer."
+
+# ================= CHAT =================
+def chat_page():
+    st.title("💬 Chat")
+
+    for msg in st.session_state.chat:
+        st.write(f"**{msg['role']}**: {msg['text']}")
+
+    prompt = st.text_input("Ask something")
+
+    if st.button("Send"):
+        if not prompt.strip():
+            st.warning("Empty message")
+            return
+
+        cost = max(10, len(prompt)//4)
+
+        if not use_tokens(cost):
+            st.error("❌ Token limit reached (20,000/day)")
+            return
+
+        st.session_state.chat.append({"role": "You", "text": prompt})
+
+        reply = safe_ai_response(prompt)
+
+        st.session_state.chat.append({"role": "AI", "text": reply})
+
+        add_xp(10)
+
+# ================= STUDY =================
+def study_page():
+    st.title("📚 Study")
+
+    subject = st.selectbox("Subject", ["Math", "Science"])
+
+    if subject == "Math":
+        st.latex(r"x = \frac{-b \pm \sqrt{b^2-4ac}}{2a}")
+    else:
+        st.write("Force = mass × acceleration")
+
+    if st.button("Mark Studied"):
+        if use_tokens(10):
+            add_xp(20)
+            st.success("+20 XP")
+        else:
+            st.error("No tokens")
+
+# ================= GAME 1 =================
+def quiz_game():
+    st.subheader("🧠 Quiz")
+
+    q = {
+        "question": "2 + 2 * 2 = ?",
+        "answer": "6",
+        "options": ["4", "6", "8", "2"]
+    }
+
+    choice = st.radio(q["question"], q["options"])
+
+    if st.button("Submit Quiz"):
+        if not use_tokens(10):
+            st.error("No tokens")
+            return
+
+        if choice == q["answer"]:
+            st.success("Correct +50 XP")
+            add_xp(50)
+        else:
+            st.error("Wrong answer")
+
+# ================= GAME 2 =================
+def math_game():
+    st.subheader("➗ Math Challenge")
+
+    a = random.randint(1, 10)
+    b = random.randint(1, 10)
+
+    ans = st.number_input(f"{a} + {b} = ?", step=1)
+
+    if st.button("Submit Math"):
+        if not use_tokens(10):
+            st.error("No tokens")
+            return
+
+        if ans == a + b:
+            st.success("Correct +30 XP")
+            add_xp(30)
+        else:
+            st.error("Wrong")
+
+# ================= GAME 3 =================
+def memory_game():
+    st.subheader("🧩 Memory Game")
+
+    if "memory_numbers" not in st.session_state:
+        st.session_state.memory_numbers = [random.randint(1, 9) for _ in range(5)]
+
+    st.write("Remember:", st.session_state.memory_numbers)
+
+    user = st.text_input("Enter numbers (space separated)")
+
+    if st.button("Submit Memory"):
+        if not use_tokens(10):
+            st.error("No tokens")
+            return
+
+        try:
+            user_list = list(map(int, user.split()))
+            if user_list == st.session_state.memory_numbers:
+                st.success("Perfect +70 XP")
+                add_xp(70)
+            else:
+                st.error("Wrong sequence")
+        except:
+            st.error("Invalid input")
+
+        # reset
+        st.session_state.memory_numbers = [random.randint(1, 9) for _ in range(5)]
+
+# ================= GAMES =================
+def games_page():
+    st.title("🎮 Games")
+
+    game = st.selectbox("Choose Game", ["Quiz", "Math", "Memory"])
+
+    if game == "Quiz":
+        quiz_game()
+    elif game == "Math":
+        math_game()
+    else:
+        memory_game()
+
+# ================= DASHBOARD =================
+def dashboard():
+    st.title("📊 Dashboard")
+
+    st.metric("Level", st.session_state.level)
+    st.metric("XP", st.session_state.xp)
+    st.metric("Tokens Left", tokens_left())
+
+# ================= MAIN =================
+menu = st.sidebar.radio("Menu", ["Chat", "Study", "Games", "Dashboard"])
+
+if menu == "Chat":
+    chat_page()
+elif menu == "Study":
+    study_page()
+elif menu == "Games":
+    games_page()
+else:
+    dashboard()
